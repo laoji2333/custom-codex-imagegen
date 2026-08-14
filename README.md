@@ -1,5 +1,7 @@
 # custom-codex-imagegen
 
+[English](README.md) | [简体中文](README.zh-CN.md)
+
 An installable Codex Skill that generates and edits raster images through the OpenAI-compatible provider selected in Codex. It uses the fixed `gpt-image-2` model and routes requests according to `~/.codex/config.toml`.
 
 ## Features
@@ -17,7 +19,7 @@ An installable Codex Skill that generates and edits raster images through the Op
 After publishing this repository to GitHub:
 
 ```bash
-npx skills@latest add <owner>/custom-codex-imagegen
+npx skills@latest add laoji2333/custom-codex-imagegen
 ```
 
 Select `image2gen` if the installer asks which Skill to install. Restart Codex or start a new task after installation so the Skill list is refreshed.
