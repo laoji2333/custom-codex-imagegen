@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import importlib.util
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -16,7 +17,7 @@ SPEC.loader.exec_module(generate_image)
 
 
 class ImageRequestTests(unittest.TestCase):
-    def test_generate_keeps_generation_endpoint(self) -> None:
+    def test_generate_passes_optional_dimensions(self) -> None:
         with mock.patch.object(
             generate_image,
             "load_connection",
@@ -24,13 +25,34 @@ class ImageRequestTests(unittest.TestCase):
         ), mock.patch.object(
             generate_image, "send_image_request", return_value=Path("out.png")
         ) as send:
-            generate_image.generate("prompt", "1024x1024", Path("out.png"))
+            generate_image.generate(
+                "prompt",
+                "2048x1152",
+                "16:9",
+                Path("out.png"),
+            )
         api_request = send.call_args.args[0]
         self.assertEqual(
             api_request.full_url,
             "https://example.test/v1/images/generations",
         )
         self.assertEqual(api_request.get_header("Content-type"), "application/json")
+        payload = json.loads(api_request.data)
+        self.assertEqual(payload["size"], "2048x1152")
+        self.assertEqual(payload["aspect_ratio"], "16:9")
+
+    def test_generate_omits_unspecified_dimensions(self) -> None:
+        with mock.patch.object(
+            generate_image,
+            "load_connection",
+            return_value=("https://example.test/v1", "key"),
+        ), mock.patch.object(
+            generate_image, "send_image_request", return_value=Path("out.png")
+        ) as send:
+            generate_image.generate("prompt", None, None, Path("out.png"))
+        payload = json.loads(send.call_args.args[0].data)
+        self.assertNotIn("size", payload)
+        self.assertNotIn("aspect_ratio", payload)
 
     def test_edit_uses_multipart_edits_endpoint(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -45,7 +67,8 @@ class ImageRequestTests(unittest.TestCase):
             ) as send:
                 generate_image.edit(
                     "change only the title",
-                    "1536x1024",
+                    "2048x1152",
+                    "16:9",
                     source,
                     Path("out.png"),
                 )
@@ -66,12 +89,43 @@ class ImageRequestTests(unittest.TestCase):
             b'name="prompt"',
             b"change only the title",
             b'name="size"',
-            b"1536x1024",
+            b"2048x1152",
+            b'name="aspect_ratio"',
+            b"16:9",
             b'name="n"',
             b'name="image"; filename="source.png"',
             b"test-image-bytes",
         ):
             self.assertIn(expected, body)
+
+    def test_edit_omits_unspecified_dimensions(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            source = Path(temp_dir) / "source.png"
+            source.write_bytes(b"test-image-bytes")
+            with mock.patch.object(
+                generate_image,
+                "load_connection",
+                return_value=("https://example.test/v1", "key"),
+            ), mock.patch.object(
+                generate_image, "send_image_request", return_value=Path("out.png")
+            ) as send:
+                generate_image.edit(
+                    "change only the title",
+                    None,
+                    None,
+                    source,
+                    Path("out.png"),
+                )
+        body = send.call_args.args[0].data
+        self.assertNotIn(b'name="size"', body)
+        self.assertNotIn(b'name="aspect_ratio"', body)
+
+    def test_parser_accepts_provider_specific_dimensions(self) -> None:
+        args = generate_image.build_parser().parse_args(
+            ["prompt", "--size", "4096x1024", "--aspect-ratio", "4:1"]
+        )
+        self.assertEqual(args.size, "4096x1024")
+        self.assertEqual(args.aspect_ratio, "4:1")
 
     def test_edit_adds_v1_when_base_url_omits_it(self) -> None:
         self.assertEqual(

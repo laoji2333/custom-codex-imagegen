@@ -15,8 +15,6 @@ import uuid
 from urllib import error, request
 
 MODEL = "gpt-image-2"
-DEFAULT_SIZE = "1024x1024"
-VALID_SIZES = ("1024x1024", "1536x1024", "1024x1536")
 
 
 def load_api_key() -> str:
@@ -93,12 +91,19 @@ def send_image_request(api_request: request.Request, output: Path) -> Path:
     return save_result(result, output)
 
 
-def generate(prompt: str, size: str, output: Path) -> Path:
+def generate(
+    prompt: str,
+    size: str | None,
+    aspect_ratio: str | None,
+    output: Path,
+) -> Path:
     base_url, api_key = load_connection()
-    body = json.dumps(
-        {"model": MODEL, "prompt": prompt, "size": size, "n": 1},
-        ensure_ascii=False,
-    ).encode("utf-8")
+    payload: dict[str, object] = {"model": MODEL, "prompt": prompt, "n": 1}
+    if size:
+        payload["size"] = size
+    if aspect_ratio:
+        payload["aspect_ratio"] = aspect_ratio
+    body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     api_request = request.Request(
         f"{base_url}/images/generations",
         data=body,
@@ -158,13 +163,21 @@ def edit_endpoint(base_url: str) -> str:
     return f"{base_url}/images/edits"
 
 
-def edit(prompt: str, size: str, input_image: Path, output: Path) -> Path:
+def edit(
+    prompt: str,
+    size: str | None,
+    aspect_ratio: str | None,
+    input_image: Path,
+    output: Path,
+) -> Path:
     base_url, api_key = load_connection()
     input_image = input_image.expanduser().resolve()
-    body, boundary = encode_multipart(
-        {"model": MODEL, "prompt": prompt, "size": size, "n": "1"},
-        input_image,
-    )
+    fields = {"model": MODEL, "prompt": prompt, "n": "1"}
+    if size:
+        fields["size"] = size
+    if aspect_ratio:
+        fields["aspect_ratio"] = aspect_ratio
+    body, boundary = encode_multipart(fields, input_image)
     api_request = request.Request(
         edit_endpoint(base_url),
         data=body,
@@ -185,7 +198,14 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         help="Input image to edit; sends the request to /v1/images/edits",
     )
-    parser.add_argument("--size", choices=VALID_SIZES, default=DEFAULT_SIZE)
+    parser.add_argument(
+        "--size",
+        help="Provider-supported image size, passed through unchanged",
+    )
+    parser.add_argument(
+        "--aspect-ratio",
+        help="Provider-supported aspect ratio, passed through unchanged",
+    )
     parser.add_argument("--output", type=Path, default=Path("generated-image.png"))
     parser.add_argument(
         "--check",
@@ -205,9 +225,20 @@ def main() -> int:
         if not args.prompt:
             raise RuntimeError("A prompt is required unless --check is used")
         if args.input:
-            output = edit(args.prompt, args.size, args.input, args.output)
+            output = edit(
+                args.prompt,
+                args.size,
+                args.aspect_ratio,
+                args.input,
+                args.output,
+            )
         else:
-            output = generate(args.prompt, args.size, args.output)
+            output = generate(
+                args.prompt,
+                args.size,
+                args.aspect_ratio,
+                args.output,
+            )
         print(output)
         return 0
     except RuntimeError as exc:

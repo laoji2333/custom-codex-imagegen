@@ -19,20 +19,20 @@ Route image generation and editing by configuration. Use `scripts/generate_image
 
 1. Apply the routing rules and stop unless the `image2gen` branch is eligible.
 2. Build a complete prompt. For edits, state the exact change and every invariant that must remain unchanged.
-3. Choose `1024x1024`, `1536x1024`, or `1024x1536`. Default to `1024x1024`.
+3. If the user requests a size or aspect ratio supported by the provider, pass it through unchanged. Otherwise omit both and let the provider use its defaults.
 4. Select an available Python 3.11+ launcher: `python3`, `python`, or `py -3`.
 5. Run the matching command from the user's working directory.
 
    Generate:
 
    ```text
-   <python> <skill-dir>/scripts/generate_image.py "<prompt>" --size <size> --output <filename>.png
+   <python> <skill-dir>/scripts/generate_image.py "<prompt>" [--size <size>] [--aspect-ratio <ratio>] --output <filename>.png
    ```
 
    Edit:
 
    ```text
-   <python> <skill-dir>/scripts/generate_image.py "<prompt>" --input <source-image> --size <size> --output <filename>.png
+   <python> <skill-dir>/scripts/generate_image.py "<prompt>" --input <source-image> [--size <size>] [--aspect-ratio <ratio>] --output <filename>.png
    ```
 
 6. Confirm the output exists and is non-empty.
@@ -44,6 +44,7 @@ Route image generation and editing by configuration. Use `scripts/generate_image
 - Read `OPENAI_API_KEY` from the environment first, then `~/.codex/auth.json`.
 - Send generation requests to `POST <base_url>/images/generations` as JSON.
 - Send edits as `multipart/form-data` to `<base_url>/images/edits` when `base_url` ends in `/v1`; otherwise append `/v1/images/edits`.
+- Pass `size` and `aspect_ratio` through only when explicitly provided; supported values are determined by the provider.
 - Keep credentials out of commands, prompts, files, URLs, logs, and responses.
 - Run `<python> <skill-dir>/scripts/generate_image.py --check` to validate configuration without an API request.
 

@@ -8,6 +8,7 @@
 
 - 通过 `POST <base_url>/images/generations` 文生图
 - 通过 `POST /v1/images/edits` 编辑输入图片
+- 可选透传服务商支持的尺寸和宽高比
 - 当 `model_provider = "custom"` 时自动路由
 - 内置 `imagegen` 工具不可用或调用失败时提供回退方案
 - 从 `OPENAI_API_KEY` 或 `~/.codex/auth.json` 加载 API 密钥
@@ -62,6 +63,14 @@ $image2gen 只把主标题从“免费”改为“付费”，其他内容保持
 ```
 
 当 Codex 选用的服务商为 `custom` 时，该 Skill 也会参与自动路由。
+
+尺寸与宽高比为可选参数，并会原样传给服务商：
+
+```text
+$image2gen 生成城市天际线全景图，使用 --size 2048x1152 --aspect-ratio 16:9。
+```
+
+可用值取决于所配置的服务商。省略参数时使用服务商默认值。
 
 ## 验证
 

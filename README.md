@@ -8,6 +8,7 @@ An installable Codex Skill that generates and edits raster images through the Op
 
 - Text-to-image through `POST <base_url>/images/generations`
 - Input-image editing through `POST /v1/images/edits`
+- Optional provider-specific size and aspect-ratio pass-through
 - Automatic routing when `model_provider = "custom"`
 - Fallback after the built-in `imagegen` tool is unavailable or fails
 - API key loading from `OPENAI_API_KEY` or `~/.codex/auth.json`
@@ -64,6 +65,14 @@ $image2gen Change only the main title from "Free" to "Paid" and preserve everyth
 ```
 
 The Skill also participates in automatic routing when the selected Codex provider is `custom`.
+
+Dimensions are optional and are passed to the provider unchanged:
+
+```text
+$image2gen Generate a panoramic city skyline with --size 2048x1152 --aspect-ratio 16:9.
+```
+
+Supported values depend on the configured provider. When omitted, the provider's defaults are used.
 
 ## Verify
 
