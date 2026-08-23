@@ -2,108 +2,117 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-An installable Codex Skill that generates and edits raster images through the OpenAI-compatible provider selected in Codex. It uses the fixed `gpt-image-2` model and routes requests according to `~/.codex/config.toml`.
+An installable Codex Skill that generates and edits raster images through CVAPI at `https://cvapi.vip/v1`. It currently uses the fixed `gpt-image-2` model.
 
 ## Features
 
-- Text-to-image through `POST <base_url>/images/generations`
-- Input-image editing through `POST /v1/images/edits`
-- Optional provider-specific size and aspect-ratio pass-through
-- Automatic routing when `model_provider = "custom"`
-- Fallback after the built-in `imagegen` tool is unavailable or fails
-- API key loading from `OPENAI_API_KEY` or `~/.codex/auth.json`
-- Non-destructive output and credential-safe errors
-- Python standard library only
+- One-time local setup for an API key
+- Text-to-image through `POST https://cvapi.vip/v1/images/generations`
+- Input-image editing through `POST https://cvapi.vip/v1/images/edits`
+- Optional `gpt-image-2` `size`, passed through without a hardcoded allowlist; no unofficial `aspect_ratio` field
+- Dedicated API-key configuration outside both the repository and the installed Skill directory
+- Hidden API-key input, redirect rejection, and sanitized errors
+- Non-destructive output and Python standard library only
 
-## Install
+## Install and configure
 
-After publishing this repository to GitHub:
+### Paste into Codex (recommended)
+
+Paste this entire prompt into a local Codex session:
+
+```text
+Use $skill-installer to install CV Image Gen from this GitHub URL:
+https://github.com/laoji2333/custom-codex-imagegen/tree/main/skills/cv-image-gen
+
+After installation, locate the installed Skill and launch scripts/configure.py --gui yourself. Wait while I enter the API key into the local hidden-input dialog and close it. Never ask for, display, or repeat the API key in chat, and never put it in command arguments. If the graphical dialog cannot open, launch scripts/configure.py in a user-controlled interactive terminal and keep waiting instead of merely giving me a command. After configuration succeeds, run scripts/generate_image.py --check offline and tell me whether Codex must be restarted or a new task is needed.
+```
+
+Codex handles both installation and launching the configuration script, then waits for the local dialog to close. The user only enters the API key in that password dialog; they do not copy or run a configuration command. Codex falls back to a user-controlled interactive terminal when a graphical dialog is unavailable. If neither secure input method is available, Codex must stop without asking for the API key in chat.
+
+### Install from the command line
 
 ```bash
 npx skills@latest add laoji2333/custom-codex-imagegen
 ```
 
-Select `image2gen` if the installer asks which Skill to install. Restart Codex or start a new task after installation so the Skill list is refreshed.
+Select `cv-image-gen` if the installer asks which Skill to install. It is displayed as **CV Image Gen** in Codex. Restart Codex or start a new task after installation so the Skill list is refreshed.
+
+Codex Skills do not currently expose a repository-level post-install hook. When you use the Codex installation prompt above, Codex launches the configuration script after installation. For a command-line-only installation, run:
+
+```bash
+python3 <installed-skill-dir>/scripts/configure.py
+```
+
+Windows:
+
+```powershell
+py -3 <installed-skill-dir>\scripts\configure.py
+```
+
+The script asks only for the API key, using hidden terminal input. The API URL is built into the Skill as `https://cvapi.vip/v1`.
+
+It saves only the API key to `$CODEX_HOME/cv-image-gen/config.json`. If `CODEX_HOME` is unset, it uses `~/.codex/cv-image-gen/config.json`. This file is outside the repository and installed Skill directory, so Skill updates do not overwrite it. It contains the API key in plaintext for unattended calls; protect your local user account and never commit or share this file. On POSIX systems the script applies user-only directory/file modes, while Windows uses the ACL inherited from the user's `.codex` directory.
+
+Re-run `configure.py` whenever the key changes.
 
 ## Requirements
 
 - Codex with Skills support
 - Python 3.11 or newer
-- An OpenAI-compatible provider that supports `gpt-image-2`
-- A non-empty `base_url`
-- An API key configured locally
-
-Example `~/.codex/config.toml`:
-
-```toml
-model_provider = "custom"
-
-[model_providers.custom]
-base_url = "https://api.example.com/v1"
-```
-
-Set `OPENAI_API_KEY` in the environment. Alternatively, the Skill can read this local file:
-
-```json
-{
-  "OPENAI_API_KEY": "YOUR_API_KEY_HERE"
-}
-```
-
-Save it as `~/.codex/auth.json`. Never commit `config.toml`, `auth.json`, or real credentials to this repository.
+- A CVAPI key with access to `gpt-image-2`
 
 ## Usage
 
 ```text
-$image2gen Generate a cinematic photo of Shanghai on a rainy night.
+$cv-image-gen Generate a cinematic photo of Shanghai on a rainy night.
 ```
 
 For editing, attach or provide an input image:
 
 ```text
-$image2gen Change only the main title from "Free" to "Paid" and preserve everything else.
+$cv-image-gen Change only the main title from "Free" to "Paid" and preserve everything else.
 ```
 
-The Skill also participates in automatic routing when the selected Codex provider is `custom`.
-
-Dimensions are optional and are passed to the provider unchanged:
+`size` is optional. The script passes `WIDTHxHEIGHT` through unchanged and lets the API validate model-specific limits. `auto` omits the field and uses the API default. For example:
 
 ```text
-$image2gen Generate a panoramic city skyline with --size 2048x1152 --aspect-ratio 16:9.
+$cv-image-gen Generate a panoramic city skyline with --size 2048x1152.
 ```
 
-Supported values depend on the configured provider. When omitted, the provider's defaults are used.
+When omitted, the API chooses its default size.
 
 ## Verify
 
 Run the offline tests without making an API request:
 
 ```bash
-python3 skills/image2gen/scripts/test_generate_image.py -v
+python3 skills/cv-image-gen/scripts/test_generate_image.py -v
 ```
 
 On Windows:
 
 ```powershell
-py -3 skills/image2gen/scripts/test_generate_image.py -v
+py -3 skills/cv-image-gen/scripts/test_generate_image.py -v
 ```
 
 Validate local configuration without making an API request:
 
 ```bash
-python3 skills/image2gen/scripts/generate_image.py --check
+python3 <installed-skill-dir>/scripts/generate_image.py --check
 ```
 
 Live image requests can be billable. Run them only when you intend to generate or edit an image.
 
-## Repository Layout
+## Repository layout
 
 ```text
-skills/image2gen/
+skills/cv-image-gen/
 |-- SKILL.md
 |-- agents/
 |   +-- openai.yaml
 +-- scripts/
+    |-- configure.py
     |-- generate_image.py
+    |-- test_configure.py
     +-- test_generate_image.py
 ```
