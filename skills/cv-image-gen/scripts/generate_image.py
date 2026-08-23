@@ -18,6 +18,8 @@ MODEL = "gpt-image-2"
 API_URL = "https://cvapi.vip/v1"
 CONFIG_DIRECTORY = "cv-image-gen"
 CONFIG_FILENAME = "config.json"
+USER_AGENT = "CV-Image-Gen/1.0"
+MAX_ERROR_RESPONSE_BYTES = 64 * 1024
 
 
 def codex_home() -> Path:
@@ -131,13 +133,59 @@ class NoRedirectHandler(request.HTTPRedirectHandler):
         raise error.HTTPError(req.full_url, code, "Redirect refused", headers, fp)
 
 
+def api_headers(api_key: str, content_type: str) -> dict[str, str]:
+    return {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": content_type,
+        "Accept": "application/json",
+        "User-Agent": USER_AGENT,
+    }
+
+
+def sanitize_error_text(value: str, api_request: request.Request) -> str:
+    authorization = api_request.get_header("Authorization") or ""
+    if authorization:
+        value = value.replace(authorization, "Bearer ***")
+        _, _, credential = authorization.partition(" ")
+        if credential:
+            value = value.replace(credential, "***")
+    value = re.sub(r"(?i)\bBearer\s+[^\s,;]+", "Bearer ***", value)
+    value = re.sub(r"(?i)\bsk-[A-Za-z0-9._~-]{8,}", "sk-***", value)
+    value = " ".join(value.split())
+    return value[:500]
+
+
+def http_error_message(exc: error.HTTPError, api_request: request.Request) -> str:
+    parts = [f"Image API request failed with HTTP {exc.code}"]
+    try:
+        raw = exc.read(MAX_ERROR_RESPONSE_BYTES)
+        payload = json.loads(raw.decode("utf-8"))
+    except (AttributeError, json.JSONDecodeError, OSError, UnicodeError):
+        return parts[0]
+    if not isinstance(payload, dict):
+        return parts[0]
+    error_payload = payload.get("error")
+    if not isinstance(error_payload, dict):
+        error_payload = payload
+    details: list[str] = []
+    for field in ("type", "code", "message", "msg"):
+        value = error_payload.get(field)
+        if isinstance(value, (str, int, float)):
+            text = sanitize_error_text(str(value), api_request)
+            if text and text not in details:
+                details.append(text)
+    if details:
+        parts.append(" - ".join(details))
+    return ": ".join(parts)
+
+
 def send_image_request(api_request: request.Request, output: Path) -> Path:
     opener = request.build_opener(NoRedirectHandler())
     try:
         with opener.open(api_request, timeout=300) as response:
             result = json.load(response)
     except error.HTTPError as exc:
-        raise RuntimeError(f"Image API request failed with HTTP {exc.code}") from None
+        raise RuntimeError(http_error_message(exc, api_request)) from None
     except error.URLError as exc:
         raise RuntimeError(f"Image API connection failed: {exc.reason}") from None
     except (json.JSONDecodeError, UnicodeError):
@@ -162,10 +210,7 @@ def generate(prompt: str, size: str | None, output: Path) -> Path:
     api_request = request.Request(
         api_endpoint(api_url, "images/generations"),
         data=body,
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-        },
+        headers=api_headers(api_key, "application/json"),
         method="POST",
     )
     return send_image_request(api_request, output)
@@ -228,10 +273,7 @@ def edit(
     api_request = request.Request(
         api_endpoint(api_url, "images/edits"),
         data=body,
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": f"multipart/form-data; boundary={boundary}",
-        },
+        headers=api_headers(api_key, f"multipart/form-data; boundary={boundary}"),
         method="POST",
     )
     return send_image_request(api_request, output)

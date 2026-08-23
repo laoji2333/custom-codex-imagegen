@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import base64
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -78,6 +79,8 @@ class ImageRequestTests(unittest.TestCase):
             "https://cvapi.vip/v1/images/generations",
         )
         self.assertEqual(api_request.get_header("Content-type"), "application/json")
+        self.assertEqual(api_request.get_header("User-agent"), "CV-Image-Gen/1.0")
+        self.assertEqual(api_request.get_header("Accept"), "application/json")
         payload = json.loads(api_request.data)
         self.assertEqual(payload["model"], "gpt-image-2")
         self.assertEqual(payload["size"], "2048x1152")
@@ -127,6 +130,8 @@ class ImageRequestTests(unittest.TestCase):
                 "multipart/form-data; boundary="
             )
         )
+        self.assertEqual(api_request.get_header("User-agent"), "CV-Image-Gen/1.0")
+        self.assertEqual(api_request.get_header("Accept"), "application/json")
         body = api_request.data
         for expected in (
             b'name="model"',
@@ -184,6 +189,40 @@ class ImageRequestTests(unittest.TestCase):
                 "https://redirect.test/target",
             )
         self.assertEqual(context.exception.code, 302)
+
+    def test_http_error_includes_sanitized_api_details(self) -> None:
+        api_request = request.Request(
+            "https://cvapi.vip/v1/images/generations",
+            headers={"Authorization": "Bearer secret-key-value"},
+        )
+        response = error.HTTPError(
+            api_request.full_url,
+            403,
+            "Forbidden",
+            {},
+            io.BytesIO(
+                json.dumps(
+                    {
+                        "error": {
+                            "type": "permission_error",
+                            "code": "ACCESS_DENIED",
+                            "message": "Denied for Bearer secret-key-value",
+                        }
+                    }
+                ).encode("utf-8")
+            ),
+        )
+        opener = mock.Mock()
+        opener.open.side_effect = response
+        with mock.patch.object(request, "build_opener", return_value=opener):
+            with self.assertRaises(RuntimeError) as context:
+                generate_image.send_image_request(api_request, Path("out.png"))
+        message = str(context.exception)
+        self.assertIn("HTTP 403", message)
+        self.assertIn("permission_error", message)
+        self.assertIn("ACCESS_DENIED", message)
+        self.assertIn("Bearer ***", message)
+        self.assertNotIn("secret-key-value", message)
 
     def test_edit_rejects_empty_input(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
