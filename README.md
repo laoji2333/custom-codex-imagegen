@@ -2,14 +2,15 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-An installable Codex Skill that generates and edits raster images through CVAPI at `https://cvapi.vip/v1`. It currently uses the fixed `gpt-image-2` model.
+An installable Codex Skill that generates and edits raster images through CVAPI at `https://cvapi.vip/v1`. It defaults to `gpt-image-2.6` and accepts an explicitly selected CVAPI model ID.
 
 ## Features
 
 - One-time local setup for an API key
 - Text-to-image through `POST https://cvapi.vip/v1/images/generations`
 - Input-image editing through `POST https://cvapi.vip/v1/images/edits`
-- Optional `gpt-image-2` `size`, passed through without a hardcoded allowlist; no unofficial `aspect_ratio` field
+- Optional model ID, passed to the API unchanged; the default is `gpt-image-2.6`
+- Optional `size`, passed through without a hardcoded allowlist; no unofficial `aspect_ratio` field
 - Dedicated API-key configuration outside both the repository and the installed Skill directory
 - Hidden API-key input, redirect rejection, and sanitized errors
 - Non-destructive output and Python standard library only
@@ -59,12 +60,18 @@ Re-run `configure.py` whenever the key changes.
 
 - Codex with Skills support
 - Python 3.11 or newer
-- A CVAPI key with access to `gpt-image-2`
+- A CVAPI key with access to the selected model
 
 ## Usage
 
 ```text
 $cv-image-gen Generate a cinematic photo of Shanghai on a rainy night.
+```
+
+To select a model, include its complete CVAPI model ID in the request. If you only have a short alias and its API ID is unclear, provide the exact ID before generation.
+
+```text
+$cv-image-gen Generate a rainy-night Shanghai photo using CVAPI model ID `your-full-model-id`.
 ```
 
 For editing, attach or provide an input image:
@@ -73,7 +80,7 @@ For editing, attach or provide an input image:
 $cv-image-gen Change only the main title from "Free" to "Paid" and preserve everything else.
 ```
 
-`size` is optional. The script passes `WIDTHxHEIGHT` through unchanged and lets the API validate model-specific limits. `auto` omits the field and uses the API default. For example:
+The model defaults to `gpt-image-2.6`. Other recognized Image 2.6 IDs are `gpt-image-2.6-flare` and `gpt-image-2.6-sunburst`. You can name one in the request, or specify another complete CVAPI model ID. The selected ID is passed to CVAPI for generation or editing. If an alias is unclear, provide its exact ID. `size` is optional. The script passes `WIDTHxHEIGHT` through unchanged and lets the API validate model-specific limits. `auto` omits the field and uses the API default. For example:
 
 ```text
 $cv-image-gen Generate a panoramic city skyline with --size 2048x1152.
