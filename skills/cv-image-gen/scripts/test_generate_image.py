@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+from contextlib import redirect_stdout
 import importlib.util
 import io
 import json
@@ -82,7 +83,7 @@ class ImageRequestTests(unittest.TestCase):
         self.assertEqual(api_request.get_header("User-agent"), "CV-Image-Gen/1.0")
         self.assertEqual(api_request.get_header("Accept"), "application/json")
         payload = json.loads(api_request.data)
-        self.assertEqual(payload["model"], "gpt-image-2")
+        self.assertEqual(payload["model"], "gpt-image-2.6")
         self.assertEqual(payload["size"], "2048x1152")
         self.assertEqual(payload["response_format"], "b64_json")
         self.assertEqual(payload["output_format"], "png")
@@ -102,6 +103,19 @@ class ImageRequestTests(unittest.TestCase):
         self.assertEqual(payload["response_format"], "b64_json")
         self.assertEqual(payload["output_format"], "png")
         self.assertNotIn("aspect_ratio", payload)
+
+    def test_generate_passes_requested_model_id(self) -> None:
+        model = "gpt-image-2.6-flare"
+        with mock.patch.object(
+            generate_image,
+            "load_connection",
+            return_value=(generate_image.API_URL, "key"),
+        ), mock.patch.object(
+            generate_image, "send_image_request", return_value=Path("out.png")
+        ) as send:
+            generate_image.generate("prompt", None, Path("out.png"), model)
+        payload = json.loads(send.call_args.args[0].data)
+        self.assertEqual(payload["model"], model)
 
     def test_edit_uses_same_prefix_and_multipart(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -135,7 +149,7 @@ class ImageRequestTests(unittest.TestCase):
         body = api_request.data
         for expected in (
             b'name="model"',
-            b"gpt-image-2",
+            b"gpt-image-2.6",
             b'name="prompt"',
             b"change only the title",
             b'name="size"',
@@ -151,11 +165,76 @@ class ImageRequestTests(unittest.TestCase):
             self.assertIn(expected, body)
         self.assertNotIn(b"aspect_ratio", body)
 
+    def test_edit_passes_requested_model_id(self) -> None:
+        model = "gpt-image-2.6-sunburst"
+        with tempfile.TemporaryDirectory() as temp_dir:
+            source = Path(temp_dir) / "source.png"
+            source.write_bytes(b"test-image-bytes")
+            with mock.patch.object(
+                generate_image,
+                "load_connection",
+                return_value=(generate_image.API_URL, "key"),
+            ), mock.patch.object(
+                generate_image, "send_image_request", return_value=Path("out.png")
+            ) as send:
+                generate_image.edit(
+                    "prompt", None, source, Path("out.png"), model
+                )
+        self.assertIn(model.encode("ascii"), send.call_args.args[0].data)
+
     def test_parser_accepts_valid_gpt_image_2_size(self) -> None:
         args = generate_image.build_parser().parse_args(
             ["prompt", "--size", "2048x1152"]
         )
         self.assertEqual(args.size, "2048x1152")
+
+    def test_parser_accepts_model_id_and_keeps_default(self) -> None:
+        default_args = generate_image.build_parser().parse_args(["prompt"])
+        self.assertEqual(default_args.model, generate_image.DEFAULT_MODEL)
+
+        model_args = generate_image.build_parser().parse_args(
+            ["prompt", "--model", "gpt-image-2.6-flare"]
+        )
+        self.assertEqual(model_args.model, "gpt-image-2.6-flare")
+
+    def test_main_passes_requested_model_to_generation(self) -> None:
+        model = "gpt-image-2.6-flare"
+        with mock.patch.object(
+            generate_image.sys,
+            "argv",
+            ["generate_image.py", "prompt", "--model", model],
+        ), mock.patch.object(
+            generate_image, "generate", return_value=Path("out.png")
+        ) as generate, redirect_stdout(io.StringIO()):
+            self.assertEqual(generate_image.main(), 0)
+        generate.assert_called_once_with(
+            "prompt", None, Path("generated-image.png"), model
+        )
+
+    def test_main_passes_requested_model_to_editing(self) -> None:
+        model = "gpt-image-2.6-sunburst"
+        with mock.patch.object(
+            generate_image.sys,
+            "argv",
+            [
+                "generate_image.py",
+                "prompt",
+                "--input",
+                "source.png",
+                "--model",
+                model,
+            ],
+        ), mock.patch.object(
+            generate_image, "edit", return_value=Path("out.png")
+        ) as edit, redirect_stdout(io.StringIO()):
+            self.assertEqual(generate_image.main(), 0)
+        edit.assert_called_once_with(
+            "prompt",
+            None,
+            Path("source.png"),
+            Path("generated-image.png"),
+            model,
+        )
 
     def test_size_is_not_a_fixed_allowlist(self) -> None:
         self.assertEqual(generate_image.parse_size("1024x1024"), "1024x1024")

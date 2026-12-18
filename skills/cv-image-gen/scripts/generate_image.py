@@ -14,7 +14,7 @@ import sys
 import uuid
 from urllib import error, request
 
-MODEL = "gpt-image-2"
+DEFAULT_MODEL = "gpt-image-2.6"
 API_URL = "https://cvapi.vip/v1"
 CONFIG_DIRECTORY = "cv-image-gen"
 CONFIG_FILENAME = "config.json"
@@ -195,10 +195,12 @@ def send_image_request(api_request: request.Request, output: Path) -> Path:
     return save_result(result, output)
 
 
-def generate(prompt: str, size: str | None, output: Path) -> Path:
+def generate(
+    prompt: str, size: str | None, output: Path, model: str = DEFAULT_MODEL
+) -> Path:
     api_url, api_key = load_connection()
     payload: dict[str, object] = {
-        "model": MODEL,
+        "model": model,
         "prompt": prompt,
         "n": 1,
         "response_format": "b64_json",
@@ -257,11 +259,12 @@ def edit(
     size: str | None,
     input_image: Path,
     output: Path,
+    model: str = DEFAULT_MODEL,
 ) -> Path:
     api_url, api_key = load_connection()
     input_image = input_image.expanduser().resolve()
     fields = {
-        "model": MODEL,
+        "model": model,
         "prompt": prompt,
         "n": "1",
         "response_format": "b64_json",
@@ -283,6 +286,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("prompt", nargs="?", help="Image generation or edit prompt")
     parser.add_argument(
+        "--model",
+        default=DEFAULT_MODEL,
+        help=f"CVAPI model ID (default: {DEFAULT_MODEL})",
+    )
+    parser.add_argument(
         "--input",
         type=Path,
         help="Input image to edit; sends the request to images/edits",
@@ -290,7 +298,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--size",
         type=parse_size,
-        help="gpt-image-2 size: WIDTHxHEIGHT; auto uses the API default",
+        help="WIDTHxHEIGHT; auto uses the API default",
     )
     parser.add_argument("--output", type=Path, default=Path("generated-image.png"))
     parser.add_argument(
@@ -306,14 +314,14 @@ def main() -> int:
     try:
         if args.check:
             load_connection()
-            print(f"Configuration is ready for model {MODEL}: {configuration_path()}")
+            print(f"Configuration is ready: {configuration_path()}")
             return 0
         if not args.prompt:
             raise RuntimeError("A prompt is required unless --check is used")
         if args.input:
-            output = edit(args.prompt, args.size, args.input, args.output)
+            output = edit(args.prompt, args.size, args.input, args.output, args.model)
         else:
-            output = generate(args.prompt, args.size, args.output)
+            output = generate(args.prompt, args.size, args.output, args.model)
         print(output)
         return 0
     except RuntimeError as exc:

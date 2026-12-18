@@ -2,14 +2,15 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-一个可安装的 Codex Skill，通过 `https://cvapi.vip/v1` 的 CVAPI 生成和编辑位图。目前固定使用 `gpt-image-2` 模型。
+一个可安装的 Codex Skill，通过 `https://cvapi.vip/v1` 的 CVAPI 生成和编辑位图。默认使用 `gpt-image-2.6`，也支持在请求中指定 CVAPI 模型 ID。
 
 ## 功能
 
 - 首次使用时在本地配置 API Key
 - 通过 `POST https://cvapi.vip/v1/images/generations` 文生图
 - 通过 `POST https://cvapi.vip/v1/images/edits` 编辑输入图片
-- 可选传入 `gpt-image-2` 的 `size` 并原样透传；不使用写死的尺寸列表，也不发送官方接口未定义的 `aspect_ratio`
+- 可选指定模型 ID 并原样传给 API；默认模型为 `gpt-image-2.6`
+- 可选传入 `size` 并原样透传；不使用写死的尺寸列表，也不发送 `aspect_ratio`
 - API Key 配置独立存放在仓库和 Skill 安装目录之外，更新 Skill 不会覆盖
 - API Key 隐藏输入、拒绝重定向、错误信息脱敏
 - 不覆盖已有输出，仅使用 Python 标准库
@@ -59,12 +60,18 @@ API Key 变化时，重新运行 `configure.py` 即可覆盖旧配置。
 
 - 支持 Skills 的 Codex
 - Python 3.11 或更高版本
-- 可调用 `gpt-image-2` 的 CVAPI Key
+- 可调用所选模型的 CVAPI Key
 
 ## 使用方法
 
 ```text
 $cv-image-gen 生成一张雨夜上海的电影感照片。
+```
+
+如果要指定模型，请在请求中提供完整的 CVAPI 模型 ID。只有简称且无法确认 API ID 时，应先补充准确 ID。
+
+```text
+$cv-image-gen 使用 CVAPI 模型 ID `your-full-model-id` 生成一张雨夜上海照片。
 ```
 
 编辑图片时，请附加或提供输入图片：
@@ -73,7 +80,7 @@ $cv-image-gen 生成一张雨夜上海的电影感照片。
 $cv-image-gen 只把主标题从“免费”改为“付费”，其他内容保持不变。
 ```
 
-`size` 是可选参数。脚本会原样透传 `宽x高`，由 API 判断是否符合当前模型限制；`auto` 会省略该字段并使用 API 默认值。例如：
+默认模型为 `gpt-image-2.6`。其他已知的 Image 2.6 模型 ID 有 `gpt-image-2.6-flare` 和 `gpt-image-2.6-sunburst`。可以在请求中指定这些名称，也可以传入其他完整的 CVAPI 模型 ID，Skill 会把选中的 ID 用于生成或编辑。简称不明确时，请先提供准确 ID。`size` 是可选参数。脚本会原样透传 `宽x高`，由 API 判断是否符合当前模型限制；`auto` 会省略该字段并使用 API 默认值。例如：
 
 ```text
 $cv-image-gen 生成城市天际线全景图，使用 --size 2048x1152。
